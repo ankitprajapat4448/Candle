@@ -87,6 +87,10 @@ jobs:
           assert "if (kioskLaunch)" in main and "w.showFullScreen();" in main
           assert "SmartMaintenanceAuth::authenticate(QStringLiteral(\"enter\")" in controller
           assert "Engineer password is required to leave Machine Mode:" in frmmain
+          smart_ui = Path("src/candle/smartcncui.cpp").read_text(encoding="utf-8")
+          assert "buttonLayout->setContentsMargins(10, 0, 10, 0);" in smart_ui
+          assert "buttonLayout->setSpacing(6);" in smart_ui
+          assert "QTableView#smartHeightMapTable QHeaderView::section { font-size:16px; }" in smart_ui
 
           unlock_handler = controller.split(
               'connect(m_smartUi->button("btnUnlock")', 1
@@ -104,6 +108,7 @@ jobs:
           print("PASS: Machine Mode to Maintenance Mode still requires engineer authentication.")
           print("PASS: Alarm Unlock remains available after manual reset and sends $X.")
           print("PASS: normal, --maintenance-return, and --kiosk launches do not require a password.")
+          print("PASS: Probe captions have extra width and height-map axis headers use 16px text.")
           print("PASS: returned Kiosk starts full-screen and boot autostart is installed.")
           PYTHON
 

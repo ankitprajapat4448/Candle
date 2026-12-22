@@ -114,6 +114,7 @@ QComboBox, QDoubleSpinBox, QSpinBox { background:#ffffff; color:#111827; border:
 QListWidget, QTableView, QTableWidget { background:#ffffff; color:#111827; border:1px solid #c3ccd8; border-radius:10px; alternate-background-color:#f5f7fa; font-size:16px; }
 QTableWidget#jobFilesTable { border:0; gridline-color:#d6dce5; }
 QHeaderView::section { background:#ffffff; color:#111827; border:0; border-bottom:1px solid #c3ccd8; padding:7px 8px; font-size:17px; font-weight:700; }
+QTableView#smartHeightMapTable QHeaderView::section { font-size:16px; }
 QPushButton[fileDelete="true"] { background:transparent; color:#b91c1c; border:1px solid #c62828; }
 QPushButton[fileDelete="true"]:hover { background:#fff1f2; }
 QProgressBar { background:#eef1f6; border:0; border-radius:7px; min-height:13px; text-align:center; color:#111827; }
@@ -699,8 +700,8 @@ QWidget *SmartCncUi::buildProbePage()
         button->setStyleSheet("text-align:left; padding:0;");
 
         QHBoxLayout *buttonLayout = new QHBoxLayout(button);
-        buttonLayout->setContentsMargins(16, 0, 16, 0);
-        buttonLayout->setSpacing(8);
+        buttonLayout->setContentsMargins(10, 0, 10, 0);
+        buttonLayout->setSpacing(6);
 
         QLabel *title = new QLabel(caption, button);
         title->setAttribute(Qt::WA_TransparentForMouseEvents);
