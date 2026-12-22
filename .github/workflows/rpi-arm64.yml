@@ -83,12 +83,22 @@ jobs:
           assert "startupArguments.contains(QStringLiteral(\"--kiosk\"))" in main
           assert "if (kioskLaunch)" in main and "w.showFullScreen();" in main
           assert "SmartMaintenanceAuth::authenticate(QStringLiteral(\"enter\")" in controller
+
+          unlock_handler = controller.split(
+              'connect(m_smartUi->button("btnUnlock")', 1
+          )[1].split("});", 1)[0]
+          assert "!m_aborting" not in unlock_handler
+          assert "m_resetCompleted" in unlock_handler
+          assert "m_deviceState == DeviceAlarm" in unlock_handler
+          assert "on_cmdUnlock_clicked();" in unlock_handler
+
           assert "Exec=/usr/local/bin/makediy --maintenance-return" in workflow
           assert "Exec=/usr/local/bin/makediy --kiosk" in workflow
           assert "/etc/xdg/autostart/smart-pcb-cnc-kiosk.desktop" in workflow
 
           print("PASS: cold-boot Kiosk autostart uses --kiosk.")
           print("PASS: Kiosk-to-Maintenance still verifies the engineer password.")
+          print("PASS: Alarm Unlock remains available after manual reset and sends $X.")
           print("PASS: --maintenance-return bypasses the startup password gate.")
           print("PASS: returned Kiosk starts full-screen and boot autostart is installed.")
           PYTHON
