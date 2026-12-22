@@ -270,11 +270,12 @@ void SmartCncUi::buildHeader(QVBoxLayout *root)
     QLabel *network = new QLabel(tr("Wi-Fi hotspot"), deviceInfo);
     network->setObjectName("lblNetworkStatus");
     network->setProperty("muted", true);
-    network->setStyleSheet("font-size:11px;");
+    network->setStyleSheet("font-size:12px;");
     deviceInfoLayout->addWidget(network);
 
     QLabel *loaded = new QLabel(tr("No file loaded"), deviceInfo);
     loaded->setObjectName("lblLoadedFile");
+    loaded->setStyleSheet("font-size:12px;");
     loaded->setMinimumWidth(0);
     loaded->setMaximumWidth(QWIDGETSIZE_MAX);
     loaded->setWordWrap(false);
@@ -892,7 +893,7 @@ QWidget *SmartCncUi::buildJobPage()
     QLabel *metadata = new QLabel("149.8 x 88.9 mm    Height map: off    Buffer 0", visualizerCard);
     metadata->setObjectName("lblJobMetadata");
     metadata->setProperty("muted", true);
-    metadata->setStyleSheet("font-size:11px; font-family:'Consolas','Courier New',monospace;");
+    metadata->setStyleSheet("font-size:12px; font-family:'Consolas','Courier New',monospace;");
     metadata->setMinimumHeight(18);
     visualizerLayout->addWidget(metadata);
     layout->addWidget(visualizerCard);
