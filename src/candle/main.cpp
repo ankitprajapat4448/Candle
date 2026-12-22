@@ -24,7 +24,6 @@
 #include "automation/automationserver.h"
 
 #include "frmmain.h"
-#include "smartmaintenanceauth.h"
 
 void loadTranslationsForLocale(const QString &locale, QCoreApplication &app)
 {
@@ -73,35 +72,12 @@ int main(int argc, char *argv[])
 
 #ifdef Q_OS_LINUX
     const QStringList startupArguments = a.arguments();
-    const bool maintenanceReturn = startupArguments.contains(QStringLiteral("--maintenance-return"));
-    const bool kioskLaunch = maintenanceReturn ||
+    // Starting MakeDIY opens Machine Mode without an engineer password.
+    // Authentication is enforced only when the operator explicitly enters
+    // Maintenance Mode from the machine UI.
+    const bool kioskLaunch =
+        startupArguments.contains(QStringLiteral("--maintenance-return")) ||
         startupArguments.contains(QStringLiteral("--kiosk"));
-    // A trusted kiosk launch and the desktop return launcher must open
-    // Machine Mode without an engineer prompt. All other direct Linux launches
-    // retain the existing authentication gate.
-    const bool authenticationRequired =
-        !maintenanceReturn &&
-        !startupArguments.contains(QStringLiteral("--kiosk"));
-    if (authenticationRequired) {
-        bool accepted = false;
-        QString password = QInputDialog::getText(
-            nullptr, QObject::tr("Return to Smart PCB CNC"),
-            QObject::tr("Engineer authentication is required to return to Machine Mode:"),
-            QLineEdit::Password, QString(), &accepted);
-        if (!accepted) {
-            password.fill(QChar(0));
-            return 0;
-        }
-
-        QString authError;
-        const bool authenticated =
-            SmartMaintenanceAuth::authenticate(QStringLiteral("return"), password, &authError);
-        password.fill(QChar(0));
-        if (!authenticated) {
-            QMessageBox::warning(nullptr, QObject::tr("Maintenance Authentication"), authError);
-            return 1;
-        }
-    }
 #else
     const bool kioskLaunch = false;
 #endif

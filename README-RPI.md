@@ -68,10 +68,10 @@ The installer needs internet access to download any dependencies that are not al
 
 ## 4. How to open the application
 
-After installation and after completing the first-time Maintenance Mode provisioning in section 8:
+After installation:
 
-- Open the Raspberry Pi applications menu and select **Return to Smart PCB CNC (Engineer)**. It asks for the engineer password and opens the machine interface full-screen.
-- For engineering diagnostics only, a terminal launch is also available:
+- Open the Raspberry Pi applications menu and select **Return to Smart PCB CNC**. It opens the machine interface full-screen without asking for a password.
+- You can also open Machine Mode directly from Terminal without a password:
 
 ```bash
 makediy
@@ -199,7 +199,7 @@ sudo /usr/sbin/smart-pcb-cnc-maintenance-setup --replace
 2. Confirm that the CNC is idle, the spindle is OFF, and no job, homing, probing, area-check, or tool-change sequence is active.
 3. Enter the engineer password in the masked prompt.
 4. After backend verification, MakeDIY closes cleanly and exposes the Raspberry Pi desktop. The GRBL serial connection is closed; this does not switch off the external motor-driver power supply.
-5. On the desktop, launch **Return to Smart PCB CNC (Engineer)** from the applications menu. It opens the machine UI full-screen directly, without asking for the engineer password again.
+5. On the desktop, launch **Return to Smart PCB CNC** from the applications menu. It opens the machine UI full-screen directly, without asking for the engineer password again.
 
 A desktop shortcut can be placed on the desktop with:
 
@@ -209,7 +209,7 @@ cp /usr/share/applications/smart-pcb-cnc.desktop ~/Desktop/
 chmod +x ~/Desktop/smart-pcb-cnc.desktop
 ```
 
-The return launcher uses `makediy --maintenance-return` and bypasses only the Desktop-to-Kiosk password prompt. Kiosk-to-Desktop remains protected by the engineer password check in MakeDIY and the root-owned authentication service. Other direct desktop/terminal launches without a trusted startup argument retain the existing authentication gate. The ARM64 package installs `/etc/xdg/autostart/smart-pcb-cnc-kiosk.desktop`, which starts `makediy --kiosk` full-screen when the graphical desktop session begins. For cold boot, the machine account must have graphical desktop auto-login enabled; the kiosk autostart runs after that session starts. The window close button and `Alt+F4` retain their existing protection. Do not run MakeDIY with `sudo`.
+The desktop return launcher uses `makediy --maintenance-return`; the normal Terminal command `makediy` also opens Machine Mode without a password. The cold-boot `--kiosk` autostart continues to open full-screen. Engineer authentication is required only when leaving Machine Mode to enter Maintenance Mode (Settings → Maintenance or the protected application-exit path), using the root-owned authentication service. The ARM64 package installs `/etc/xdg/autostart/smart-pcb-cnc-kiosk.desktop`, which starts `makediy --kiosk` full-screen when the graphical desktop session begins. For cold boot, the machine account must have graphical desktop auto-login enabled; the kiosk autostart runs after that session starts. The window close button and `Alt+F4` retain their existing protection. Do not run MakeDIY with `sudo`.
 
 If authentication reports that the service is unavailable, check that the service is active and that the logged-in desktop session has the `smartpcb-maintenance` group. Group membership changes require signing out and signing in again.
 

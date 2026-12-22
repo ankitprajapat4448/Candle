@@ -78,11 +78,15 @@ jobs:
           controller = Path("src/candle/smartcnccontroller.cpp").read_text(encoding="utf-8")
           workflow = Path(".github/workflows/rpi-arm64.yml").read_text(encoding="utf-8")
 
-          assert "const bool maintenanceReturn = startupArguments.contains" in main
-          assert "!maintenanceReturn &&" in main
+          frmmain = Path("src/candle/frmmain.cpp").read_text(encoding="utf-8")
+
+          assert "SmartMaintenanceAuth::authenticate" not in main
+          assert "const bool authenticationRequired" not in main
+          assert "startupArguments.contains(QStringLiteral(\"--maintenance-return\"))" in main
           assert "startupArguments.contains(QStringLiteral(\"--kiosk\"))" in main
           assert "if (kioskLaunch)" in main and "w.showFullScreen();" in main
           assert "SmartMaintenanceAuth::authenticate(QStringLiteral(\"enter\")" in controller
+          assert "Engineer password is required to leave Machine Mode:" in frmmain
 
           unlock_handler = controller.split(
               'connect(m_smartUi->button("btnUnlock")', 1
@@ -97,9 +101,9 @@ jobs:
           assert "/etc/xdg/autostart/smart-pcb-cnc-kiosk.desktop" in workflow
 
           print("PASS: cold-boot Kiosk autostart uses --kiosk.")
-          print("PASS: Kiosk-to-Maintenance still verifies the engineer password.")
+          print("PASS: Machine Mode to Maintenance Mode still requires engineer authentication.")
           print("PASS: Alarm Unlock remains available after manual reset and sends $X.")
-          print("PASS: --maintenance-return bypasses the startup password gate.")
+          print("PASS: normal, --maintenance-return, and --kiosk launches do not require a password.")
           print("PASS: returned Kiosk starts full-screen and boot autostart is installed.")
           PYTHON
 
@@ -156,8 +160,8 @@ jobs:
           [Desktop Entry]
           Version=1.0
           Type=Application
-          Name=Return to Smart PCB CNC (Engineer)
-          Comment=Authenticate and return to the CNC machine interface
+          Name=Return to Smart PCB CNC
+          Comment=Return directly to the CNC machine interface
           Exec=/usr/local/bin/makediy --maintenance-return
           Icon=smart-pcb-cnc
           Terminal=false
