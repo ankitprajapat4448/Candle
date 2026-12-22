@@ -646,12 +646,15 @@ void frmMain::initSmartUi()
     });
     connect(m_smartUi->button("btnUnlock"), &QPushButton::clicked, this, [this] {
         const bool connected = m_currentConnection && m_currentConnection->isConnected();
-        const bool workflowClear = !m_homing && !m_aborting && !m_reseting &&
+        // A completed manual reset deliberately leaves m_aborting set until
+        // GRBL reports Idle after $X. Do not gate the unlock click on that flag.
+        const bool workflowClear = !m_homing && !m_reseting &&
             smartQueuesHaveOnlyParserQueries(m_commands, m_queue) &&
             !m_heightMapMode && m_smartMotionSequence == SmartMotionNone && !m_smartToolChangePending &&
             !m_smartToolChangeReady && !m_smartProbeTouchOffPending &&
             !m_smartProbeOffsetPending;
-        if (connected && workflowClear && m_senderState == SenderStopped && !m_sdRun &&
+        if (connected && workflowClear && m_resetCompleted &&
+            m_senderState == SenderStopped && !m_sdRun &&
             m_deviceState == DeviceAlarm)
             on_cmdUnlock_clicked();
     });
