@@ -10,7 +10,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: smart-pcb-cnc-rpi-linux-${{ github.ref }}
+  group: smart-pcb-cnc-rpi-linux-fast-recovery-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
