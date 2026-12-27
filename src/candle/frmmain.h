@@ -417,7 +417,9 @@ private:
 #ifdef Q_OS_LINUX
     // Serial-port-open is not the same as a working GRBL protocol link.
     QElapsedTimer m_linuxHandshakeTimer;
+    QElapsedTimer m_linuxStatusProbeTimer;
     bool m_linuxHandshakePending;
+    bool m_linuxHandshakeTimeoutReported;
 #endif
 
     // Queues
