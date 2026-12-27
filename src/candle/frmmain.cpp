@@ -64,7 +64,7 @@ static QString detectSmartCncSerialPort()
     const auto ports = QSerialPortInfo::availablePorts();
 
     QString detectedPort;
-    QString serialLessCandidate;
+    QString uniqueFtdiCandidate;
     int matchingAdapterCount = 0;
     QStringList scanEntries;
 
@@ -92,6 +92,7 @@ static QString detectSmartCncSerialPort()
             continue;
 
         ++matchingAdapterCount;
+        uniqueFtdiCandidate = portPath;
 
         if (serial == expectedSerial)
         {
@@ -104,10 +105,6 @@ static QString detectSmartCncSerialPort()
             }
 
             detectedPort = portPath;
-        }
-        else if (serial.isEmpty())
-        {
-            serialLessCandidate = portPath;
         }
     }
 
@@ -126,13 +123,15 @@ static QString detectSmartCncSerialPort()
     if (!detectedPort.isEmpty())
         return detectedPort;
 
-    // A missing USB serial string is safe to tolerate only when the FTDI
-    // vendor/product identity is unique on this host.
-    if (matchingAdapterCount == 1 && !serialLessCandidate.isEmpty())
+    // The adapter may be plugged into any physical USB socket. Its FTDI
+    // serial number is a preference, not a hard requirement: if exactly one
+    // FTDI adapter is present, use it even when Linux reports a different
+    // non-empty serial string.
+    if (matchingAdapterCount == 1 && !uniqueFtdiCandidate.isEmpty())
     {
-        qInfo() << "Using the only FTDI adapter; Linux did not expose its USB serial number:"
-                << serialLessCandidate;
-        return serialLessCandidate;
+        qInfo() << "Using the only FTDI adapter detected by USB VID/PID:"
+                << uniqueFtdiCandidate;
+        return uniqueFtdiCandidate;
     }
 
     if (matchingAdapterCount > 1)
@@ -299,6 +298,9 @@ void frmMain::initVariables()
 
     // Connection
     m_currentConnection = nullptr;
+#ifdef Q_OS_LINUX
+    m_linuxHandshakePending = false;
+#endif
     m_smartUi = nullptr;
     m_smartProbeTouchOffPending = false;
     m_smartProbeTouchOffStage = SmartProbeTouchOffNone;
@@ -2266,6 +2268,11 @@ void frmMain::onConnectionDataReceived(QString data)
 
     // Status response
     if (data[0] == '<') {
+#ifdef Q_OS_LINUX
+        // A GRBL status frame proves that the serial port is communicating;
+        // an open file descriptor alone does not.
+        m_linuxHandshakePending = false;
+#endif
         DeviceState state = DeviceUnknown;
 
         m_statusReceived = true;
@@ -3221,6 +3228,10 @@ void frmMain::onConnectionErrorOccurred(QString error)
 
 void frmMain::onConnectionConnected()
 {
+#ifdef Q_OS_LINUX
+    m_linuxHandshakePending = true;
+    m_linuxHandshakeTimer.start();
+#endif
     ui->txtStatus->setText(tr("Port opened"));
     ui->txtStatus->setStyleSheet(QString("background-color: palette(button); color: palette(text);"));
 
@@ -3258,6 +3269,9 @@ void frmMain::onConnectionConnected()
 
 void frmMain::onConnectionDisconnected()
 {
+#ifdef Q_OS_LINUX
+    m_linuxHandshakePending = false;
+#endif
     m_smartProbeContactActive = false;
     if (m_smartUi)
         m_smartUi->setProbeContact(false);
@@ -3266,6 +3280,23 @@ void frmMain::onConnectionDisconnected()
 
 void frmMain::onTimerConnection()
 {
+#ifdef Q_OS_LINUX
+    // QSerialPort::isOpen() only reports that Linux opened the device node.
+    // If GRBL never returns a status frame, close/reopen the port so the next
+    // scan can recover after a slow boot, stale USB enumeration, or missed reset.
+    if (m_currentConnection && m_currentConnection->isConnected() &&
+        m_linuxHandshakePending && m_linuxHandshakeTimer.isValid() &&
+        m_linuxHandshakeTimer.elapsed() >= 10000)
+    {
+        qWarning() << "GRBL did not complete the serial handshake within 10 seconds; retrying USB serial connection.";
+        ui->txtConsole->appendPlainText(
+            tr("GRBL did not respond - retrying USB serial connection."));
+        m_linuxHandshakePending = false;
+        m_currentConnection->disconnect();
+        return;
+    }
+#endif
+
     if (m_currentConnection && !m_currentConnection->isConnected())
     {
 #ifdef Q_OS_LINUX
