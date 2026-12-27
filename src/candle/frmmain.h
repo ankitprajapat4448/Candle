@@ -7,6 +7,7 @@
 #include <QMainWindow>
 #include <QSettings>
 #include <QTimer>
+#include <QElapsedTimer>
 #include <QBasicTimer>
 #include <QStringList>
 #include <QList>
@@ -413,6 +414,11 @@ private:
 
     // Connections
     Connection *m_currentConnection;
+#ifdef Q_OS_LINUX
+    // Serial-port-open is not the same as a working GRBL protocol link.
+    QElapsedTimer m_linuxHandshakeTimer;
+    bool m_linuxHandshakePending;
+#endif
 
     // Queues
     QList<CommandAttributes> m_commands;
