@@ -3237,8 +3237,25 @@ void frmMain::onConnectionConnected()
 
     updateControlsState();
 
-    QTimer::singleShot(1000, [this]()
+#ifdef Q_OS_LINUX
+    // The Arduino bootloader can still be running immediately after USB open.
+    // Do not send GRBL's Ctrl+X reset at the old 1-second boundary: wait for
+    // the bootloader to hand over to GRBL first.
+    const int resetDelayMs = 3000;
+#else
+    const int resetDelayMs = 1000;
+#endif
+    QTimer::singleShot(resetDelayMs, [this, resetDelayMs]()
     {
+        if (!m_currentConnection || !m_currentConnection->isConnected())
+            return;
+#ifdef Q_OS_LINUX
+        // Ignore an old single-shot callback if USB disconnected and reopened
+        // before this connection's startup delay expired.
+        if (!m_linuxHandshakeTimer.isValid() ||
+            m_linuxHandshakeTimer.elapsed() < resetDelayMs)
+            return;
+#endif
         if (m_settings->resetOnConnection())
         {
             grblReset();
