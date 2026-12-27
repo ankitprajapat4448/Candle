@@ -300,6 +300,7 @@ void frmMain::initVariables()
     m_currentConnection = nullptr;
 #ifdef Q_OS_LINUX
     m_linuxHandshakePending = false;
+    m_linuxHandshakeTimeoutReported = false;
 #endif
     m_smartUi = nullptr;
     m_smartProbeTouchOffPending = false;
@@ -2271,7 +2272,21 @@ void frmMain::onConnectionDataReceived(QString data)
 #ifdef Q_OS_LINUX
         // A GRBL status frame proves that the serial port is communicating;
         // an open file descriptor alone does not.
-        m_linuxHandshakePending = false;
+        if (m_linuxHandshakePending) {
+            m_linuxHandshakePending = false;
+            m_linuxHandshakeTimeoutReported = false;
+            m_linuxHandshakeTimer.invalidate();
+            m_linuxStatusProbeTimer.invalidate();
+
+            qInfo() << "GRBL status response received; serial connection is ready.";
+
+            // Rebuild the same settings/offset state Candle reads after reset.
+            // Do not send another Ctrl+X: opening the USB serial port already
+            // triggered the Arduino DTR reset.
+            m_updateParserStatus = true;
+            sendCommand("$", -2, m_settings->showUICommands());
+            sendCommand("$#", -2, m_settings->showUICommands(), true);
+        }
 #endif
         DeviceState state = DeviceUnknown;
 
@@ -3229,33 +3244,41 @@ void frmMain::onConnectionErrorOccurred(QString error)
 void frmMain::onConnectionConnected()
 {
 #ifdef Q_OS_LINUX
+    // Opening the serial port asserts DTR and normally resets the Arduino.
+    // Probe GRBL immediately instead of waiting a fixed delay and issuing a
+    // second Ctrl+X that could land in the bootloader window.
     m_linuxHandshakePending = true;
+    m_linuxHandshakeTimeoutReported = false;
     m_linuxHandshakeTimer.start();
-#endif
+    m_linuxStatusProbeTimer.invalidate();
+
+    m_sdRun = false;
+    m_fileCommandIndex = 0;
+    m_commands.clear();
+    m_queue.clear();
+    m_reseting = false;
+    m_resetCompleted = true;
+    m_homing = false;
+    m_updateSpindleSpeed = false;
+    m_updateParserStatus = false;
+    m_statusReceived = true;
+    setSenderState(SenderStopped);
+    setDeviceState(DeviceUnknown);
+
+    ui->txtStatus->setText(tr("Connecting to GRBL..."));
+    ui->txtStatus->setStyleSheet(
+        QString("background-color: palette(button); color: palette(text);"));
+    updateControlsState();
+    updateSmartUi();
+    return;
+#else
     ui->txtStatus->setText(tr("Port opened"));
     ui->txtStatus->setStyleSheet(QString("background-color: palette(button); color: palette(text);"));
 
     updateControlsState();
 
-#ifdef Q_OS_LINUX
-    // The Arduino bootloader can still be running immediately after USB open.
-    // Do not send GRBL's Ctrl+X reset at the old 1-second boundary: wait for
-    // the bootloader to hand over to GRBL first.
-    const int resetDelayMs = 3000;
-#else
-    const int resetDelayMs = 1000;
-#endif
-    QTimer::singleShot(resetDelayMs, [this, resetDelayMs]()
+    QTimer::singleShot(1000, [this]()
     {
-        if (!m_currentConnection || !m_currentConnection->isConnected())
-            return;
-#ifdef Q_OS_LINUX
-        // Ignore an old single-shot callback if USB disconnected and reopened
-        // before this connection's startup delay expired.
-        if (!m_linuxHandshakeTimer.isValid() ||
-            m_linuxHandshakeTimer.elapsed() < resetDelayMs)
-            return;
-#endif
         if (m_settings->resetOnConnection())
         {
             grblReset();
@@ -3278,16 +3301,20 @@ void frmMain::onConnectionConnected()
             setDeviceState(DeviceUnknown);
 
             // Query grbl settings
-            sendCommand("$$", -2, m_settings->showUICommands());
+            sendCommand("$", -2, m_settings->showUICommands());
             sendCommand("$#", -2, m_settings->showUICommands(), true);
         }
     });
+#endif
 }
 
 void frmMain::onConnectionDisconnected()
 {
 #ifdef Q_OS_LINUX
     m_linuxHandshakePending = false;
+    m_linuxHandshakeTimeoutReported = false;
+    m_linuxHandshakeTimer.invalidate();
+    m_linuxStatusProbeTimer.invalidate();
 #endif
     m_smartProbeContactActive = false;
     if (m_smartUi)
@@ -3298,19 +3325,19 @@ void frmMain::onConnectionDisconnected()
 void frmMain::onTimerConnection()
 {
 #ifdef Q_OS_LINUX
-    // QSerialPort::isOpen() only reports that Linux opened the device node.
-    // If GRBL never returns a status frame, close/reopen the port so the next
-    // scan can recover after a slow boot, stale USB enumeration, or missed reset.
+    // The first valid GRBL status frame should arrive within one second on a
+    // normally booted controller. Do not close an open port at the deadline:
+    // keep probing so a slower bootloader can still recover without repeatedly
+    // resetting the Arduino.
     if (m_currentConnection && m_currentConnection->isConnected() &&
         m_linuxHandshakePending && m_linuxHandshakeTimer.isValid() &&
-        m_linuxHandshakeTimer.elapsed() >= 10000)
+        m_linuxHandshakeTimer.elapsed() >= 1000 &&
+        !m_linuxHandshakeTimeoutReported)
     {
-        qWarning() << "GRBL did not complete the serial handshake within 10 seconds; retrying USB serial connection.";
+        m_linuxHandshakeTimeoutReported = true;
+        qWarning() << "GRBL did not respond within 1 second; continuing status probes.";
         ui->txtConsole->appendPlainText(
-            tr("GRBL did not respond - retrying USB serial connection."));
-        m_linuxHandshakePending = false;
-        m_currentConnection->disconnect();
-        return;
+            tr("GRBL did not respond within 1 second - continuing automatic connection attempts."));
     }
 #endif
 
@@ -3346,7 +3373,19 @@ void frmMain::onTimerConnection()
 
 void frmMain::onTimerStateQuery()
 {
-    if (m_currentConnection->isConnected() && m_resetCompleted && m_statusReceived) {
+#ifdef Q_OS_LINUX
+    if (m_currentConnection && m_currentConnection->isConnected() &&
+        m_linuxHandshakePending &&
+        (!m_linuxStatusProbeTimer.isValid() ||
+         m_linuxStatusProbeTimer.elapsed() >= 100))
+    {
+        m_currentConnection->send("?");
+        m_linuxStatusProbeTimer.start();
+    }
+    else
+#endif
+    if (m_currentConnection && m_currentConnection->isConnected() &&
+        m_resetCompleted && m_statusReceived) {
         m_currentConnection->send("?");
         m_statusReceived = false;
     }
