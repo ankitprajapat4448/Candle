@@ -55,34 +55,90 @@
 
 #ifdef Q_OS_LINUX
 // Identify the dedicated Smart PCB CNC FTDI adapter by USB identity, not by
-// /dev/ttyUSB numbering. This keeps reconnects safe when the adapter is moved
-// between the Raspberry Pi's USB sockets.
+// /dev/ttyUSB numbering. Prefer its programmed serial number. Some Linux
+// enumerations temporarily omit the USB serial string, so accept a serial-less
+// FTDI adapter only when it is the sole FTDI adapter present.
 static QString detectSmartCncSerialPort()
 {
-    QString detectedPort;
-
+    const QString expectedSerial = QStringLiteral("A5069RR4");
     const auto ports = QSerialPortInfo::availablePorts();
+
+    QString detectedPort;
+    QString serialLessCandidate;
+    int matchingAdapterCount = 0;
+    QStringList scanEntries;
+
     for (const QSerialPortInfo &portInfo : ports)
     {
+        const QString portPath = !portInfo.systemLocation().trimmed().isEmpty()
+            ? portInfo.systemLocation().trimmed()
+            : portInfo.portName().trimmed();
+        const QString serial = portInfo.serialNumber().trimmed();
+
+        const QString vendor = portInfo.hasVendorIdentifier()
+            ? QString::number(portInfo.vendorIdentifier(), 16)
+            : QStringLiteral("unknown");
+        const QString product = portInfo.hasProductIdentifier()
+            ? QString::number(portInfo.productIdentifier(), 16)
+            : QStringLiteral("unknown");
+        scanEntries << QStringLiteral("%1 (VID=%2, PID=%3, serial=%4)")
+            .arg(portPath, vendor, product, serial.isEmpty() ? QStringLiteral("<empty>") : serial);
+
         if (!portInfo.hasVendorIdentifier() || !portInfo.hasProductIdentifier())
             continue;
 
         if (portInfo.vendorIdentifier() != 0x0403 ||
-            portInfo.productIdentifier() != 0x6001 ||
-            portInfo.serialNumber().trimmed() != QStringLiteral("A5069RR4"))
+            portInfo.productIdentifier() != 0x6001)
             continue;
 
-        // Refuse an ambiguous match rather than connecting to an arbitrary port.
-        if (!detectedPort.isEmpty())
-        {
-            qWarning() << "Multiple Smart PCB CNC FTDI adapters detected; skipping auto-connect.";
-            return QString();
-        }
+        ++matchingAdapterCount;
 
-        detectedPort = portInfo.portName();
+        if (serial == expectedSerial)
+        {
+            // Refuse duplicate identity matches rather than selecting an
+            // arbitrary device.
+            if (!detectedPort.isEmpty())
+            {
+                qWarning() << "Multiple Smart PCB CNC FTDI adapters with the expected serial were detected.";
+                return QString();
+            }
+
+            detectedPort = portPath;
+        }
+        else if (serial.isEmpty())
+        {
+            serialLessCandidate = portPath;
+        }
     }
 
-    return detectedPort;
+    // Log only when Linux's enumerated serial devices change, not on every
+    // one-second reconnect scan.
+    static QString previousScanSummary = QStringLiteral("<not-scanned>");
+    const QString scanSummary = scanEntries.isEmpty()
+        ? QStringLiteral("<no serial ports enumerated>")
+        : scanEntries.join(QStringLiteral("; "));
+    if (scanSummary != previousScanSummary)
+    {
+        previousScanSummary = scanSummary;
+        qInfo() << "Smart PCB CNC serial-port scan:" << scanSummary;
+    }
+
+    if (!detectedPort.isEmpty())
+        return detectedPort;
+
+    // A missing USB serial string is safe to tolerate only when the FTDI
+    // vendor/product identity is unique on this host.
+    if (matchingAdapterCount == 1 && !serialLessCandidate.isEmpty())
+    {
+        qInfo() << "Using the only FTDI adapter; Linux did not expose its USB serial number:"
+                << serialLessCandidate;
+        return serialLessCandidate;
+    }
+
+    if (matchingAdapterCount > 1)
+        qWarning() << "Multiple FTDI adapters detected without a unique Smart PCB CNC identity.";
+
+    return QString();
 }
 #endif
 
@@ -3151,13 +3207,16 @@ void frmMain::onConnectionErrorOccurred(QString error)
 {
     static QString previousError;
 
+    // Suppress repeated console messages, but never suppress recovery. The
+    // same QSerialPort resource error can recur after a successful reconnect;
+    // disconnect must still run so the one-second reconnect scan can reopen it.
     if (error != previousError) {
         previousError = error;
         ui->txtConsole->appendPlainText(tr("Connection error ") + error);
-        if (m_currentConnection->isConnected()) {
-            m_currentConnection->disconnect();
-        }
     }
+
+    if (m_currentConnection && m_currentConnection->isConnected())
+        m_currentConnection->disconnect();
 }
 
 void frmMain::onConnectionConnected()
