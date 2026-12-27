@@ -2284,7 +2284,7 @@ void frmMain::onConnectionDataReceived(QString data)
             // Do not send another Ctrl+X: opening the USB serial port already
             // triggered the Arduino DTR reset.
             m_updateParserStatus = true;
-            sendCommand("$", -2, m_settings->showUICommands());
+            sendCommand("$$", -2, m_settings->showUICommands());
             sendCommand("$#", -2, m_settings->showUICommands(), true);
         }
 #endif
@@ -3301,7 +3301,7 @@ void frmMain::onConnectionConnected()
             setDeviceState(DeviceUnknown);
 
             // Query grbl settings
-            sendCommand("$", -2, m_settings->showUICommands());
+            sendCommand("$$", -2, m_settings->showUICommands());
             sendCommand("$#", -2, m_settings->showUICommands(), true);
         }
     });
